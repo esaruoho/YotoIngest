@@ -1,0 +1,7 @@
+{
+  "name": "yotoingest",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/" },
+  "dependencies": { "mqtt": "^5.18.1" }
+}

@@ -1,0 +1,37 @@
+# WATCH: ship/build.sh ship/tools.sh ship/README.txt app/Yoto.swift bridge.mjs watch.mjs cards.mjs
+Feature: The app for other people
+  One app that runs on a Mac that has nothing of ours: no project folder, Node, Homebrew or settings. Working name: Mixcard.
+
+  @runtime-verified
+  Scenario: Everything it needs is inside
+    # cite: ship/build.sh ; ship/tools.sh ; app/Yoto.swift Model.start
+    # 2026-12-26: the engine from the disk image passed test/ship.test.mjs with Homebrew, nvm, ~/work and ~/.config blocked.
+    # Same Mac, so another Mac, another macOS version and a new user account are not tried.
+    Given Homebrew, Node and the project folder cannot be read
+    Then the app starts, makes a playlist, levels a song and adds it
+
+  @runtime-verified
+  Scenario: Nothing personal is inside
+    # cite: ship/build.sh "Nothing personal may be inside"
+    When the app is built
+    Then it stops if a file holds the home folder, user name, songs folder, a song name or a playlist id
+    And without a Developer ID it is signed without a name
+
+  @fixture-verified
+  Scenario: A new user
+    # cite: bridge.mjs start ; app/Yoto.swift login, first ; test/ship.test.mjs. The real Yoto login page: not tried from this app.
+    Given no login, no playlists and no internet at first
+    Then it asks to connect, keeps trying, offers to make the first playlist, and never mentions a Terminal
+
+  @fixture-verified
+  Scenario: Known card codes come with the app
+    # cite: cards.mjs withCodes, unseed ; bridge.mjs play ; test/ship.test.mjs
+    # Whether other owners' cards have the same codes: not known.
+    Given a card whose song lengths match a known card
+    Then its songs start at once, and codes the player does not know are forgotten and read from the player
+
+  @todo
+  Scenario: Other Macs open it without a warning
+    # Needs the paid Apple Developer Program: a Developer ID certificate and a notarytool profile. ship/build.sh uses both when present.
+    When it is downloaded on another Mac
+    Then it opens with a double-click
