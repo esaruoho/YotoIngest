@@ -77,6 +77,9 @@ let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? Strin
     var loggingIn = false
     var ready = false
     var stopped = false
+    var undoable: String? // the last change to a playlist
+    var renaming: Playlist?
+    var deleting: Playlist?
     @ObservationIgnored private var engine: Process?
     @ObservationIgnored private var input: FileHandle?
     @ObservationIgnored private var buffer = Data()
@@ -166,6 +169,8 @@ let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? Strin
         case "playing": if let id = m.id { playing[id] = Playing(card: m.card, status: m.status, track: m.track, title: m.cardTitle, icon: m.icon, index: m.index, position: m.position, length: m.seconds) }
         case "file":
             if let i = drops.lastIndex(where: { $0.file == m.file }) { drops[i].state = m.state ?? ""; drops[i].text = m.text ?? ""; if let n = m.name { drops[i].title = n }; if let u = m.url { drops[i].url = u }; drops[i].progress = nil }
+        case "undo": undoable = m.text
+        case "deleted": if let id = m.id { open[id] = nil; playlists.removeAll { $0.id == id }; if choice == id { choice = (playlists.first { $0.linked } ?? playlists.first)?.id } }
         case "created": if let id = m.id { choice = id }
         case "ask": if let f = m.file, let l = m.id { asks.append(Ask(id: f, list: l, title: m.title ?? "", count: m.count ?? 0, fits: m.fits ?? 0, fresh: m.fresh ?? 0, lists: m.lists ?? 1, seconds: m.seconds ?? 0, one: m.one ?? false)) }
         case "list": // a playlist link gives way to its songs
@@ -224,6 +229,18 @@ let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? Strin
         note("New name: sending in a moment")
         send(["do": "rename", "id": id, "url": url, "title": t])
     }
+    func remove(_ id: String, _ s: Song) {
+        guard ready, let i = open[id]?.songs?.firstIndex(where: { $0.url == s.url }) else { return }
+        open[id]?.songs?.remove(at: i)
+        note("Removing \(s.title)"); send(["do": "remove", "id": id, "url": s.url])
+    }
+    func undo() { guard ready, let u = undoable else { return }; note("Undoing: \(u)"); send(["do": "undo"]) }
+    func rename(_ p: Playlist, to title: String) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ready, !t.isEmpty, t != p.title else { return }
+        note("Renaming \(p.title)"); send(["do": "title", "id": p.id, "title": t])
+    }
+    func delete(_ p: Playlist) { note("Deleting \(p.title)"); send(["do": "delete", "id": p.id]) }
     func create(_ title: String) {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard ready, !t.isEmpty else { return }
@@ -330,6 +347,19 @@ struct PlaylistView: View {
     @FocusState private var typing: Bool
     var drops: [Drop] { model.drops.filter { $0.list == id } }
     var list: Playlist? { model.open[id] ?? model.playlists.first { $0.id == id } }
+    @ViewBuilder func songMenu(_ row: Row) -> some View {
+        let i = row.at, s = row.song
+        Button("Rename…") { newName = s.title; renaming = row }
+        Divider()
+        Button("Move to Top") { model.move(id, from: [i], to: 0) }.disabled(i == 0)
+        Button("Move Up") { model.move(id, from: [i], to: i - 1) }.disabled(i == 0)
+        Button("Move Down") { model.move(id, from: [i], to: i + 2) }.disabled(i + 1 >= (list?.songs?.count ?? 0))
+        Menu("Add to Playlist") {
+            ForEach(model.playlists.filter { $0.id != id }) { p in Button(p.title) { model.copy(s.url, from: id, to: p.id) } }
+        }
+        Divider()
+        Button("Remove from Playlist", role: .destructive) { model.remove(id, s) }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 18) {
@@ -345,6 +375,9 @@ struct PlaylistView: View {
                                               : "Songs you drop here are added to the end.").foregroundStyle(.secondary)
                     HStack {
                         Button("Play on Player", systemImage: "play.fill") { model.play(id) }.disabled(!model.playerOn || list?.songs?.isEmpty != false)
+                        if let p = model.playlists.first(where: { $0.id == id }) {
+                            Menu { PlaylistMenu(list: p) } label: { Image(systemName: "ellipsis") }.menuIndicator(.hidden).fixedSize().accessibilityLabel("More for \(p.title)")
+                        }
                         if !model.playerOn { Text("The player is off").foregroundStyle(.secondary) }
                     }.padding(.top, 4)
                 }
@@ -377,19 +410,12 @@ struct PlaylistView: View {
                             }
                         }.frame(width: 84, alignment: .leading)
                         Text(time(s.seconds)).monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
+                        Menu { songMenu(row) } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 20)
+                            .foregroundStyle(.secondary).accessibilityLabel("More for \(s.title)")
                         Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).accessibilityHidden(true)
                     }.songRow()
                     .itemProvider { NSItemProvider(object: model.carry(s, from: id) as NSString) } // works together with onMove
-                    .contextMenu {
-                        Button("Rename…") { newName = s.title; renaming = row }
-                        Divider()
-                        Button("Move to Top") { model.move(id, from: [i], to: 0) }.disabled(i == 0)
-                        Button("Move Up") { model.move(id, from: [i], to: i - 1) }.disabled(i == 0)
-                        Button("Move Down") { model.move(id, from: [i], to: i + 2) }.disabled(i + 1 >= (list?.songs?.count ?? 0))
-                        Menu("Add to Playlist") {
-                            ForEach(model.playlists.filter { $0.id != id }) { p in Button(p.title) { model.copy(s.url, from: id, to: p.id) } }
-                        }
-                    }
+                    .contextMenu { songMenu(row) }
                 }.onMove { model.move(id, from: $0, to: $1) }
                 ForEach(drops) { DropRow(drop: $0).id($0.id) }
             }.scrollContentBackground(.hidden)
@@ -682,6 +708,15 @@ struct CardLink: View { // in the sidebar
     }
 }
 
+struct PlaylistMenu: View { // for a whole playlist; the questions are asked by the window
+    @Environment(Model.self) var model
+    let list: Playlist
+    var body: some View {
+        Button("Rename Playlist…") { model.renaming = list }
+        Button("Delete Playlist…", role: .destructive) { model.deleting = list }.disabled(list.linked)
+    }
+}
+
 struct PlaylistRow: View { // in the sidebar; songs can be dropped on it
     @Environment(Model.self) var model
     let list: Playlist
@@ -691,6 +726,7 @@ struct PlaylistRow: View { // in the sidebar; songs can be dropped on it
             .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             .background(over ? Color.yellow.opacity(0.35) : .clear, in: .rect(cornerRadius: 6))
             .dropDestination(for: String.self) { items, _ in model.dropped(items, on: list.id) } isTargeted: { over = $0 }
+            .contextMenu { PlaylistMenu(list: list) }
     }
 }
 
@@ -698,6 +734,7 @@ struct Root: View {
     @Environment(Model.self) var model
     @State private var creating = false
     @State private var newName = ""
+    @State private var newTitle = ""
     @State private var wide: CGFloat = 700 // the part right of the sidebar
     var body: some View {
         @Bindable var model = model
@@ -750,10 +787,23 @@ struct Root: View {
         }
         .toolbar(removing: .title)
         .toolbar {
-            ToolbarItem(placement: .principal) { NowPlaying(width: min(max(wide - 270, 240), 560)) }
+            ToolbarItem(placement: .principal) { NowPlaying(width: min(max(wide - 310, 240), 560)) }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }.disabled(model.undoable == nil).help(model.undoable.map { "Undo: \($0)" } ?? "Nothing to undo")
+            }
             ToolbarItem(placement: .primaryAction) { Button("Refresh", systemImage: "arrow.clockwise") { model.refresh() } }
         }
         .onChange(of: model.choice) { _, c in if let c { model.show(c) } }
+        .onChange(of: model.renaming?.id) { if let r = model.renaming { newTitle = r.title } }
+        .alert("Rename playlist", isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } }), presenting: model.renaming) { p in
+            TextField("Name", text: $newTitle)
+            Button("Rename") { model.rename(p, to: newTitle) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Delete \(model.deleting?.title ?? "")?", isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }), presenting: model.deleting) { p in
+            Button("Delete Playlist", role: .destructive) { model.delete(p) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("This cannot be undone. A card linked to this playlist stops playing it.") }
         .frame(minWidth: 760, minHeight: 560)
     }
     var first: some View { // an account without playlists
@@ -790,5 +840,10 @@ struct Root: View {
             .defaultSize(width: 960, height: 720)
             .windowToolbarStyle(.unified(showsTitle: false))
             .handlesExternalEvents(matching: [])
+            .commands { CommandGroup(replacing: .undoRedo) { // while typing, Command-Z belongs to the text
+                Button("Undo") {
+                    if let t = NSApp.keyWindow?.firstResponder as? NSTextView { t.undoManager?.undo() } else { Delegate.model.undo() }
+                }.keyboardShortcut("z")
+            } }
     }
 }

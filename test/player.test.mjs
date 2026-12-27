@@ -16,13 +16,15 @@ test('player bar: every press shows at once and the player follows', async () =>
   const until = async (what, ok) => { for (const end = Date.now() + 9000; ;) { const m = seen.find(ok); if (m) return m; if (Date.now() > end) assert.fail(`${what}\n${JSON.stringify(seen.slice(-15), null, 1)}\n${f.got}`); await new Promise((r) => setTimeout(r, 10)); } };
   // Press a button; what the window shows first must be right, and at once.
   const press = async (o, first, log) => {
+    // A report of how it was can already be on its way when the button is pressed.
+    const was = seen.findLast((x) => x.type === 'playing'), old = (x) => was && x.status === was.status && x.index === was.index && x.card === was.card;
     seen.length = 0; const t = Date.now(); p.stdin.write(`${JSON.stringify(o)}\n`);
-    const m = await until(JSON.stringify(o), (x) => x.type === 'playing');
+    const m = await until(JSON.stringify(o), (x) => x.type === 'playing' && !old(x));
     for (const [k, v] of Object.entries(first)) assert.equal(m[k] ?? null, v, `${JSON.stringify(o)} ${k}`);
     assert.ok(m.t - t < 150, `took ${m.t - t} ms`);
     await until(log, (x) => x.type === 'log' && x.text === log);
     assert.equal(seen.find((x) => x.type === 'error'), undefined);
-    return seen.filter((x) => x.type === 'playing');
+    return seen.slice(seen.indexOf(m)).filter((x) => x.type === 'playing');
   };
   try {
     p.stdin.write('{"do":"start"}\n');

@@ -1,7 +1,7 @@
 // REPORT-CARD >> features/yoto-sync.feature
 // Folder -> levelled audio -> Yoto playlist, updated in place so the card stays linked.
 import { existsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import * as audio from './audio.mjs';
 import * as api from './api.mjs';
@@ -20,6 +20,7 @@ export const saveState = (s) => api.writeJson(STATE, s);
 
 // Songs moved by hand in the app keep that order; songs added later go to the end. File names stay as they are.
 const ORDER = path.join(ROOT, 'order.json');
+export const loadOrder = () => readJson(ORDER, []);
 export const saveOrder = (names) => api.writeJson(ORDER, names);
 // Songs that belong in a certain order, such as a YouTube playlist: after everything else, in the order given.
 export async function orderLast(names) {
@@ -238,8 +239,11 @@ export async function sync({ dryRun = false, replace = false, verbose = false, l
   state.songs = Object.fromEntries(songs.map((s) => [s.name, `yoto:#${state.uploads[s.renderKey].sha}`]));
   await saveState(state);
   await doneEdit(card.cardId, edit);
+  // Levelled copies of songs that are gone, or from older levelling, are of no more use.
+  const inUse = new Set(songs.map((s) => path.basename(s.rendered))), dir = path.join(ROOT, 'build');
+  for (const f of await readdir(dir).catch(() => [])) if (f.endsWith('.mp3') && !inUse.has(f)) await rm(path.join(dir, f), { force: true });
   await saveOrder(songs.map((s) => s.name)); // so the next new song goes to the end
-  log(`${card.title}: ${changed ? 'updated and checked' : 'up to date'}, ${chapters.length} songs.`);
+  log(`${card.title}: ${changed ? 'updated and checked' : 'up to date'}, ${chapters.length} ${chapters.length === 1 ? 'song' : 'songs'}.`);
   if (songs.skipped.length) log(`Left out, damaged or not a song: ${songs.skipped.join(', ')}`);
   return { changed, songs, strangers, skipped: songs.skipped };
 }
@@ -266,6 +270,45 @@ export async function editDirect(id) {
   return changed;
 }
 
+// Writes a playlist: the version before goes to backups/, and what Yoto saved is read back.
+async function write(card, { title = card.title, chapters = card.content?.chapters ?? [] }) {
+  await api.writeJson(path.join(ROOT, 'backups', `${card.cardId}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`), card);
+  const all = chapters.map((c, i) => ({ ...c, key: String(i + 1).padStart(2, '0'), overlayLabel: String(i + 1),
+    tracks: c.tracks.map((t) => (c.tracks.length === 1 ? { ...t, overlayLabel: String(i + 1) } : t)) }));
+  const sum = (k) => all.reduce((n, c) => n + c.tracks.reduce((m, t) => m + (t[k] || 0), 0), 0);
+  await api.savePlaylist({ cardId: card.cardId, title, ...(card.createdAt ? { createdAt: card.createdAt } : {}),
+    metadata: { ...card.metadata, media: { ...card.metadata?.media, duration: sum('duration'), fileSize: sum('fileSize') } }, content: { ...card.content, chapters: all } });
+  const now = await api.getPlaylist(card.cardId);
+  if (now.title !== title || signature(now.content.chapters) !== signature(all)) throw new Error('Yoto saved something different from what was sent. The previous version is in backups/.');
+}
+
+// Returns the old title.
+export async function renamePlaylist(id, title) {
+  const card = await api.getPlaylist(id);
+  if (card.title !== title) await write(card, { title });
+  return card.title;
+}
+
+// One song, as it is on the playlist, and what comes before it: enough to put it back.
+export async function findOn(id, url) {
+  const chapters = (await api.getPlaylist(id)).content?.chapters ?? [], i = chapters.findIndex((c) => c.tracks.some((t) => t.trackUrl === url));
+  if (i < 0) throw new Error('That song is no longer on the playlist.');
+  const c = chapters[i], t = c.tracks.find((x) => x.trackUrl === url);
+  return { chapter: { ...c, title: c.tracks.length === 1 ? c.title : t.title, tracks: [t] }, before: chapters.slice(0, i).flatMap((x) => x.tracks.map((y) => y.trackUrl)) };
+}
+export async function removeDirect(id, url) {
+  const card = await api.getPlaylist(id);
+  await write(card, { chapters: card.content.chapters.map((c) => ({ ...c, tracks: c.tracks.filter((t) => t.trackUrl !== url) })).filter((c) => c.tracks.length) });
+}
+export async function putBack(id, { chapter, before }) {
+  const card = await api.getPlaylist(id), chapters = [...(card.content?.chapters ?? [])], has = (c, urls) => c.tracks.some((t) => urls.includes(t.trackUrl));
+  if (chapters.some((c) => has(c, [chapter.tracks[0].trackUrl]))) return;
+  checkLimits([...chapters.flatMap((c) => c.tracks), ...chapter.tracks].map((t) => ({ title: t.title, duration: t.duration || 0, outSize: t.fileSize || 0 })));
+  chapters.splice(chapters.findLastIndex((c) => has(c, before)) + 1, 0, chapter);
+  await write(card, { chapters });
+}
+export async function forgetEdits(id) { const all = await loadEdits(); if (all[id]) { delete all[id]; await api.writeJson(EDITS, all); } }
+
 export async function createPlaylist(title) {
   const { card } = await api.savePlaylist({ title, metadata: { description: '' }, content: { chapters: [] } });
   if (!card?.cardId || (await api.getPlaylist(card.cardId)).title !== title) throw new Error('Yoto did not confirm the new playlist.');
@@ -277,12 +320,13 @@ export async function addDirect(id, file, log = console.log, progress = () => {}
   progress('Levelling', 0.1);
   const cfg = await loadConfig();
   const m = { ...(await audio.measure(file)), ...(await audio.probe(file)) };
-  const { file: rendered, after } = await level(file, await audio.sha256(file), m, cfg.targetLufs, path.join(ROOT, 'build'), {}, (f) => progress('Levelling', f));
+  const { key, file: rendered, after } = await level(file, await audio.sha256(file), m, cfg.targetLufs, path.join(ROOT, 'build'), {}, (f) => progress('Levelling', f));
   checkLevel(path.basename(file), after, cfg.targetLufs);
   const song = { title: audio.titleFor(path.basename(file).normalize('NFC'), m.tagTitle, cfg.titles), duration: m.duration,
     outSize: (await stat(rendered)).size, renderKey: 'x' };
   log(`+ ${song.title}  (${m.lufs.toFixed(1)} -> ${after.lufs.toFixed(1)} LUFS)`);
   const up = await api.uploadAudio(rendered, progress);
+  if (!(await loadState()).uploads[key]) await rm(rendered, { force: true }); // not a song of the folder: no need to keep it
   return append(id, buildChapters([song], [], { x: up })[0]);
 }
 

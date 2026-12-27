@@ -11,7 +11,7 @@
 | Card | Scn | Build | Runtime | Hardware | Grades present |
 |------|----:|:-----:|:----------:|:--------:|----------------|
 | shippable-app | 5 | ✗ | ✓ | — | @fixture-verified @runtime-verified @todo |
-| yoto-app | 25 | ✗ | ✓ | — | @fixture-verified @runtime-verified |
+| yoto-app | 26 | ✗ | ✓ | — | @fixture-verified @runtime-verified |
 | yoto-sync | 11 | ✗ | ✓ | ✗ | @fixture-verified @hw-untested @partial @runtime-verified @sim-verified |
 
 ## Tally (computed)

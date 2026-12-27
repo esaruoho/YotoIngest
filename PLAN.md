@@ -123,11 +123,11 @@ To make it standalone: put Node, the engine, ffmpeg and ffprobe inside the app; 
 choose the songs folder; sign with a Developer ID and notarize. YouTube stays a separate, own installation of yt-dlp.
 
 ## The app for others: state (2026-12-26)
-Build: `ship/build.sh` -> `ship/dist/Mixcard-0.1.0.dmg` (61 MB). `ship/tools.sh` builds ffmpeg (LGPL) and fetches Node first; once.
+Build: `ship/build.sh` -> `ship/dist/YotoIngest-0.2.0.dmg` (61 MB). `ship/tools.sh` builds ffmpeg (LGPL) and fetches Node first; once.
 Different from Yoto.app: no songs folder, no YouTube, own data in Application Support, known card codes inside, own name.
 Before sharing:
 1. Apple Developer Program, about 99 USD a year: create a "Developer ID Application" certificate, then
-   `xcrun notarytool store-credentials mixcard`, then `NOTARY=mixcard ship/build.sh`.
-2. A final name. Mixcard is a working name, not checked for trademarks: `NAME=... ID=... ship/build.sh`.
+   `xcrun notarytool store-credentials yotoingest`, then `NOTARY=yotoingest ship/build.sh`.
+2. The name YotoIngest is fine for friends. Yoto is a trademark, so ask Yoto before selling it under that name. To change it: `NAME=... ID=... ship/build.sh`.
 3. Yoto: ask developers@yotoplay.com about sharing card codes and about verification. The consent page shows the developer's email.
 4. Try it on another Mac, with another Yoto account. This also shows whether card codes are the same for everyone.

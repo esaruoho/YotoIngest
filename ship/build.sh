@@ -5,7 +5,7 @@
 # With a "Developer ID Application" certificate it is signed for sharing; with NOTARY=<notarytool keychain profile> also notarized.
 set -euo pipefail
 cd "$(dirname "$0")/.."; HERE="$PWD"; T="$HERE/ship/tools"
-NAME="${NAME:-Mixcard}"; ID="${ID:-app.mixcard.mac}"; VERSION="${VERSION:-0.1.0}"
+NAME="${NAME:-YotoIngest}"; ID="${ID:-app.yotoingest.mac}"; VERSION="${VERSION:-0.2.0}"
 [ -x "$T/node" ] && [ -x "$T/ffmpeg" ] || bash ship/tools.sh
 CLIENT="$(sed -n 's/^YOTO_CLIENT_ID=//p' .env | tr -d "\"'")"; SCOPES="$(sed -n 's/^YOTO_SCOPES=//p' .env | tr -d "\"'")"
 [ -n "$CLIENT" ] || { echo "YOTO_CLIENT_ID is missing from .env"; exit 1; }

@@ -18,6 +18,16 @@ Feature: Yoto Mac app
     Then it says "On Yoto" only after the playlist read back from Yoto lists it
 
   @fixture-verified
+  Scenario: Songs can be removed, playlists renamed and deleted, and changes undone
+    # cite: bridge.mjs remove, undo, rename_, erase ; sync.mjs write, removeDirect, putBack, renamePlaylist ; app/Yoto.swift songMenu, PlaylistMenu ; test/manage.test.mjs
+    # Remove, put back, rename and delete were also run on the real account, 2026-12-27, on a playlist made for it. In the window only Undo was pressed.
+    Given a playlist in the window
+    When a song is removed from the folder playlist, its file goes to the Trash and the song leaves the card's playlist
+    And Undo brings back the song with its name, picture and place, and the file, also after a restart
+    And quick changes are kept in the order they were made
+    Then a playlist can be renamed, and deleted after a question, but never the one linked to the folder
+
+  @fixture-verified
   Scenario: One bad thing never keeps the other songs from the card
     # cite: sync.mjs prepare, matchExisting, keepStrangers ; watch.mjs go ; bridge.mjs add, soon, stillOn ; test/stuck.test.mjs
     # Four real faults until 2026-12-27, each shown by a test that fails on the old code. Not yet seen on the real account.

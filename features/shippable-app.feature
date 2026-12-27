@@ -1,6 +1,6 @@
 # WATCH: ship/build.sh ship/tools.sh ship/README.txt app/Yoto.swift bridge.mjs watch.mjs cards.mjs
 Feature: The app for other people
-  One app that runs on a Mac that has nothing of ours: no project folder, Node, Homebrew or settings. Working name: Mixcard.
+  One app that runs on a Mac that has nothing of ours: no project folder, Node, Homebrew or settings. Name: YotoIngest (called Mixcard until 0.2.0).
 
   @runtime-verified
   Scenario: Everything it needs is inside

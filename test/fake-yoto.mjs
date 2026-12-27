@@ -35,6 +35,7 @@ export async function fakeYoto() {
     if (req.url === '/content/mine') return send({ cards: Object.values(y.cards) });
     if (req.url === '/content') { const c = JSON.parse(b); c.cardId ??= `new${Object.keys(y.cards).length}`; y.saves = (y.saves ?? 0) + 1; y.cards[c.cardId] = c; return send({ card: c }); }
     if (y.down && req.url === '/device-v2/devices/mine') { y.missed = (y.missed ?? 0) + 1; return res.destroy(); } // no internet
+    if (req.method === 'DELETE') { const id = req.url.split('/').pop(); if (!y.cards[id]) return send({}, 404); delete y.cards[id]; return send({ status: 'ok' }); }
     if (req.url === '/device-v2/devices/mine') return send({ devices: [{ deviceId: 'p1', name: 'Test player', online: y.online, deviceType: 'miniv4' }] });
     if (req.url === '/device-v2/p1/config') {
       if (req.method === 'PUT') { const put = JSON.parse(b); y.puts.push(put); y.config = put.config; return send({ status: 'ok' }); }
@@ -55,7 +56,7 @@ export async function fakeYoto() {
   await w('art/songs.json', { aaaaaaaaaaa: 'sun' }); await w('art/icons/sun.png', 'x');
   await w('state.json', { cardId: 'abcde', measured: {}, uploads: {}, songs: {} });
   tone(path.join(folder, '01 First.wav'), 4);
-  y.env = { YOTO_API: y.base, YOTO_SHOP: y.base, YOTO_LOGIN: y.base, YOTO_ROOT: root, YOTO_AUTH_DIR: path.join(root, 'auth'), YOTO_SCOPES: 'test', YOTO_QUIET: '1', YOTO_NO_LIVE: '1' };
+  y.env = { YOTO_API: y.base, YOTO_SHOP: y.base, YOTO_LOGIN: y.base, YOTO_ROOT: root, YOTO_AUTH_DIR: path.join(root, 'auth'), YOTO_SCOPES: 'test', YOTO_QUIET: '1', YOTO_TRASH: '/bin/rm', YOTO_NO_LIVE: '1' };
   return y;
 }
 if (process.argv[1] === import.meta.filename) {

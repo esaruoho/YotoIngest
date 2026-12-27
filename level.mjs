@@ -128,8 +128,9 @@ export async function level(src, hash, m, target, dir, known, step = () => {}) {
   const at = (key) => ({ key, file: path.join(dir, `${key}.mp3`) });
   if (m.peak + gain <= YOTO.peak + 0.2) {
     const one = at(`${short}_${gain}dB`);
-    if (!existsSync(one.file)) step(0.1);
-    await render(src, one.file, gain);
+    const no = known[one.key]?.lra !== undefined && !plainForYoto(known[one.key]); // measured before: one gain is not enough
+    if (!no && !existsSync(one.file)) step(0.1);
+    if (!no) await render(src, one.file, gain);
     if (known[one.key]?.lra === undefined) known[one.key] = await view(one.file);
     if (plainForYoto(known[one.key])) return { ...one, after: known[one.key], evened: false, plain: true };
   }

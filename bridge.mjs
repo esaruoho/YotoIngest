@@ -1,9 +1,11 @@
 // REPORT-CARD >> features/yoto-app.feature
 // The Mac app talks to this: one JSON object per line in, one per line out. Started with: node yoto.mjs app
+import { execFile } from 'node:child_process';
 import { constants, readFileSync, writeFileSync } from 'node:fs';
-import { copyFile, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { createInterface } from 'node:readline';
 import * as api from './api.mjs';
 import * as audio from './audio.mjs';
@@ -11,7 +13,7 @@ import { cardOrder, learn, myCards, songAt, startOrder, unseed } from './cards.m
 import { findSong, lead } from './find.mjs';
 import { record } from './log.mjs';
 import { command } from './players.mjs';
-import { addDirect, checkLimits, copyDirect, createPlaylist, editDirect, loadConfig, loadEdits, loadState, orderLast, ROOT, SHIPPED, saveEdit, sync } from './sync.mjs';
+import { addDirect, checkLimits, copyDirect, createPlaylist, editDirect, findOn, forgetEdits, loadConfig, loadEdits, loadOrder, loadState, orderLast, putBack, removeDirect, renamePlaylist, ROOT, saveOrder, SHIPPED, saveEdit, sync } from './sync.mjs';
 import { inTurn, watchFolder } from './watch.mjs';
 import { download, listId, readList, videoId } from './youtube.mjs';
 
@@ -305,7 +307,7 @@ async function edit(id, change) {
   await (writing = writing.catch(() => {}).then(() => saveEdit(id, change)));
   soon(id);
 }
-function soon(id, tries = 0) {
+function soon(id, tries = 0, wait = Number(process.env.YOTO_MOVE_WAIT ?? 4000)) {
   clearTimeout(timers.get(id));
   timers.set(id, setTimeout(() => inTurn(async () => {
     if (id === (await loadState()).cardId) await sync({ log: say });
@@ -313,7 +315,86 @@ function soon(id, tries = 0) {
   }).then(() => playlist(id).catch(fail), (e) => { // still on disk: try again by itself, for about an hour
     if (!tries) fail(new Error(`Not saved yet, trying again: ${e.message}`));
     if (tries < 10) soon(id, tries + 1); else { fail(e); playlist(id).catch(fail); }
-  }), tries ? Math.min(Number(process.env.YOTO_SYNC_RETRY ?? 30_000) * 2 ** (tries - 1), 600_000) : Number(process.env.YOTO_MOVE_WAIT ?? 4000)));
+  }), tries ? Math.min(Number(process.env.YOTO_SYNC_RETRY ?? 30_000) * 2 ** (tries - 1), 600_000) : wait));
+}
+
+// Undo: the last 20 changes to playlists, on disk so they outlive the app. Removed files are kept in removed/ as long as they can be undone.
+let undos = [].concat(load('undo.json')).filter((u) => u.what);
+const showUndo = () => send('undo', { text: undos.at(-1)?.text ?? null });
+async function setUndos(list) {
+  undos = list; store('undo.json', undos); showUndo();
+  const keep = new Set(undos.flatMap((u) => (u.files ?? []).map((f) => f.kept))), dir = path.join(ROOT, 'removed');
+  for (const f of await readdir(dir).catch(() => [])) if (!keep.has(f)) await rm(path.join(dir, f), { force: true });
+}
+// Quick changes one after another: strictly in the order they were made, or an older one could win.
+let hand = Promise.resolve();
+const byHand = (job) => (hand = hand.catch(() => {}).then(job));
+const canUndo = (u) => setUndos([...undos, u].slice(-20));
+const toTrash = (file) => promisify(execFile)(process.env.YOTO_TRASH ?? '/usr/bin/trash', [file]);
+// What the window shows now: what is on Yoto, with changes that are still on their way.
+async function view(id) {
+  const songs = own.get(id)?.songs ?? [], e = (await loadEdits())[id];
+  return { urls: e?.urls ?? songs.map((s) => s.url), title: (url) => e?.titles[url] ?? songs.find((s) => s.url === url)?.title };
+}
+
+async function remove(id, url) {
+  try {
+    const { cardId, songs } = await loadState(), { folder } = id === cardId ? await loadConfig() : {};
+    const here = folder ? (await audio.listSongs(folder)) : [], mine = here.filter((s) => songs[s.name] === url);
+    if (mine.length && mine.length === here.length) throw new Error('This is the last song in your songs folder. Add another one first.');
+    const spot = await findOn(id, url), title = spot.chapter.title, order = await loadOrder(), files = [];
+    for (const s of mine) { // the folder decides what is on this playlist, so the file goes too
+      const kept = `${Date.now()}-${path.basename(s.file)}`;
+      await mkdir(path.join(ROOT, 'removed'), { recursive: true });
+      await copyFile(s.file, path.join(ROOT, 'removed', kept)); files.push({ name: path.basename(s.file), kept });
+    }
+    await canUndo({ what: 'remove', id, text: `Remove ${title}`, ...spot, files, order });
+    for (const s of mine) await toTrash(s.file);
+    if (mine.length) await sync({ log: () => {} }); else await removeDirect(id, url);
+    say(`Removed ${title}.${mine.length ? ' The file is in the Trash.' : ''}`);
+  } finally { await playlist(id); }
+}
+
+async function undo() {
+  await hand.catch(() => {});
+  const u = undos.at(-1);
+  if (!u) throw new Error('There is nothing to undo.');
+  if (u.what === 'edit') { await saveEdit(u.id, u.back); soon(u.id, 0, 0); }
+  if (u.what === 'title') { await renamePlaylist(u.id, u.title); await overview(); await playlist(u.id); }
+  if (u.what === 'remove') try {
+    const { folder } = u.files.length ? await loadConfig() : {};
+    await putBack(u.id, u);
+    if (u.files.length) {
+      const taken = new Set((await readdir(folder)).map((n) => n.normalize('NFC').toLowerCase()));
+      for (const f of u.files) if (!taken.has(f.name.normalize('NFC').toLowerCase())) {
+        const half = path.join(folder, `.${process.pid}-${f.name}`);
+        await copyFile(path.join(ROOT, 'removed', f.kept), half); await rename(half, path.join(folder, f.name));
+      }
+      await saveOrder([...u.order, ...(await loadOrder()).filter((n) => !u.order.includes(n))]);
+      await sync({ log: () => {} });
+    }
+  } finally { await playlist(u.id); }
+  await setUndos(undos.filter((x) => x !== u));
+  say(`Undone: ${u.text}`);
+}
+
+async function rename_(id, title) {
+  const old = await renamePlaylist(id, title);
+  if (old !== title) await canUndo({ what: 'title', id, title: old, text: `Rename ${old}` });
+  await overview(); await playlist(id); say(`${old} is now ${title}.`);
+}
+
+async function erase(id) {
+  if (id === (await loadState()).cardId) throw new Error('This playlist is linked to your songs folder, so it cannot be deleted here.');
+  if (Object.values(pending).includes(id)) throw new Error('Songs are still on their way to this playlist. Wait until they are done.');
+  const card = await api.getPlaylist(id);
+  await api.writeJson(path.join(ROOT, 'backups', `${id}-deleted-${new Date().toISOString().replace(/[:.]/g, '-')}.json`), card);
+  clearTimeout(timers.get(id)); await forgetEdits(id);
+  await api.deletePlaylist(id);
+  if ((await api.myPlaylists()).some((c) => c.cardId === id)) throw new Error(`Yoto still lists ${card.title}. Try again.`);
+  own.delete(id); delete loaded[id]; store('loaded.json', loaded);
+  await setUndos(undos.filter((u) => u.id !== id));
+  send('deleted', { id }); await overview(); say(`Deleted ${card.title}.`);
 }
 
 async function create(title, open = true) {
@@ -531,7 +612,7 @@ async function start() {
     return;
   }
   if (offline) { offline = false; say('Connected.'); }
-  send('ready');
+  send('ready'); showUndo();
   cards().catch(fail);
   if (started && !resumed) {
     resumed = true;
@@ -585,8 +666,19 @@ const COMMANDS = {
     if (started) return inTurn(() => copy(from, to, url));
     send('file', { file: url, state: 'failed', text: `${OTHER} Then try again.` });
   },
-  order: ({ id, urls }) => { ours(); return edit(id, { urls }); },
-  rename: ({ id, url, title }) => { ours(); return edit(id, { titles: { [url]: clean(title) } }); },
+  order: ({ id, urls }) => { ours(); return byHand(async () => {
+    const { urls: old } = await view(id);
+    await canUndo({ what: 'edit', id, text: 'Change of Order', back: { urls: old } }); await edit(id, { urls });
+  }); },
+  rename: ({ id, url, title }) => { ours(); const to = clean(title); return byHand(async () => {
+    const old = (await view(id)).title(url);
+    if (old) await canUndo({ what: 'edit', id, text: `Rename ${old}`, back: { titles: { [url]: old } } });
+    await edit(id, { titles: { [url]: to } });
+  }); },
+  remove: ({ id, url }) => { ours(); return inTurn(() => remove(id, url)); },
+  undo: () => { ours(); return inTurn(undo); },
+  title: ({ id, title }) => { ours(); const to = clean(title); return inTurn(() => rename_(id, to)); },
+  delete: ({ id }) => { ours(); return inTurn(() => erase(id)); },
   create: ({ title }) => create(clean(title)),
   settings: ({ id, day, night, offAfter }) => (saving = saving.catch(() => {}).then(() => settings(id, { day, night, offAfter }))),
 };

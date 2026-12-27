@@ -138,6 +138,9 @@ export async function changeDevice(id, change) {
 export const savePlaylist = (body) => json('/content', { method: 'POST',
   headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+// Cannot be undone. Yoto refuses it for anything the user did not make.
+export const deletePlaylist = (id) => json(`/content/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
 // Both picture endpoints take the raw file as the body.
 const picture = async (route, file) => json(`${route}&filename=${encodeURIComponent(file.split('/').pop())}`,
   { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: await readFile(file) });
