@@ -1,7 +1,7 @@
 // REPORT-CARD >> features/yoto-app.feature
 // The Mac app talks to this: one JSON object per line in, one per line out. Started with: node yoto.mjs app
 import { execFile } from 'node:child_process';
-import { constants, readFileSync, writeFileSync } from 'node:fs';
+import { constants, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +20,8 @@ import { download, listId, readList, videoId } from './youtube.mjs';
 const OTHER = SHIPPED ? 'Another copy of this app is already running. Quit that one first.' : 'Close the Terminal window running Yoto.command first.';
 const ICONS = 'https://media-secure-v2.api.yotoplay.com/icons/';
 const load = (name) => { try { return JSON.parse(readFileSync(path.join(ROOT, name), 'utf8')); } catch { return {}; } };
-const store = (name, data) => writeFileSync(path.join(ROOT, name), JSON.stringify(data, null, 1));
+// Written beside it first: a crash while saving never leaves half a file.
+const store = (name, data) => { const f = path.join(ROOT, name); writeFileSync(`${f}.tmp`, JSON.stringify(data, null, 1)); renameSync(`${f}.tmp`, f); };
 // Links not finished yet, on disk: if the app is closed half-way, the next start carries on with them.
 const pending = load('pending.json'); // link -> playlist id
 // Where a song came from: its address on Yoto -> link.

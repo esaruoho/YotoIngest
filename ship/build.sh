@@ -20,7 +20,7 @@ for f in yoto api art audio bridge cards find level log players sync watch youtu
 command cp package.json package-lock.json "$E/"; ( cd "$E"; npm ci --omit=dev --ignore-scripts --silent )
 find "$E/node_modules" \( -name '*.map' -o -name '*.ts' -o -name '*.md' ! -iname 'license*' \) -type f -delete
 # Song codes learned from the player: numbers and lengths only.
-node -e 'const c = JSON.parse(require("fs").readFileSync("cards.json")), o = {};
+node -e 'const c = require("fs").existsSync("cards.json") ? JSON.parse(require("fs").readFileSync("cards.json")) : {}, o = {};
 for (const [id, k] of Object.entries(c)) if (k.odd && k.songs?.every((s) => s.track)) o[id] = k.songs.map((s) => [s.seconds, s.chapter, s.track]);
 require("fs").writeFileSync(process.argv[1], JSON.stringify(o)); console.log(`${Object.keys(o).length} cards with their own codes`)' "$E/codes.json"
 command cp "$T"/licenses/* "$A/Resources/Licenses/"
@@ -41,7 +41,7 @@ cat > "$A/Info.plist" <<P
 </dict></plist>
 P
 # Nothing personal may be inside: no home folder, user name, playlist name, song or login.
-printf '%s\n' "$HOME" "$(id -un)" tomakselle > "$W/private"
+{ echo tomakselle; [ -n "${CI:-}" ] || printf '%s\n' "$HOME" "$(id -un)"; } > "$W/private" # Node and yt-dlp are built on machines named like GitHub's
 node -e 'const fs = require("fs"), j = (f) => { try { return JSON.parse(fs.readFileSync(f)); } catch { return {}; } };
 for (const k of [...Object.keys(j("state.json").songs ?? {}), ...Object.values(j("config.json").titles ?? {}), j("state.json").cardId]) if (k) console.log(k);' >> "$W/private"
 if ! python3 ship/private.py "$W/private" "$APP"; then echo "STOP: the files above contain something personal."; exit 1; fi

@@ -3,14 +3,12 @@
 // song's range (LRA) is at most 7 and its peak, brought to -16 LUFS, is at most -2 dBTP. Otherwise it reshapes the song
 // as it plays and lands up to 2 dB too loud. So: songs that fit get one fixed gain and nothing else. The others get
 // the least levelling that makes them fit: a ride over seconds, and soft dips where a peak is still too high.
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { render } from './audio.mjs';
+import { LIMIT, render, run } from './audio.mjs';
 
-const run = promisify(execFile);
 const YOTO = { lufs: -16, peak: -2, range: 7 };
 const MONO = 3.01; // Yoto counts a mono song as playing from both sides, ebur128 does not
 const db = (x) => 10 ** (x / 20);
@@ -29,7 +27,7 @@ export const plainForYoto = (v) => v.lra <= YOTO.range && v.peak + YOTO.lufs - v
 // Loudest sample of every millisecond, oversampled so peaks between samples count.
 function peaks(src, channels) {
   return new Promise((resolve, reject) => {
-    const p = spawn('ffmpeg', ['-v', 'error', '-nostdin', '-i', src, '-map', '0:a:0', '-ac', String(channels), '-ar', '192000', '-f', 'f32le', '-']);
+    const p = spawn('ffmpeg', ['-v', 'error', '-nostdin', '-i', src, '-map', '0:a:0', '-ac', String(channels), '-ar', '192000', '-f', 'f32le', '-'], LIMIT);
     const out = [], block = 192 * channels;
     let rest = Buffer.alloc(0), top = 0, n = 0;
     p.stdout.on('data', (d) => {
@@ -39,7 +37,7 @@ function peaks(src, channels) {
       rest = Buffer.from(b.subarray(whole * 4));
     });
     p.on('error', reject);
-    p.on('close', (code) => (code ? reject(new Error('Could not read the song.')) : resolve(Float32Array.from([...out, top]))));
+    p.on('close', (code) => (code !== 0 ? reject(new Error('Could not read the song.')) : resolve(Float32Array.from([...out, top]))));
   });
 }
 

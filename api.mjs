@@ -20,6 +20,9 @@ const AUTH_DIR = process.env.YOTO_AUTH_DIR || path.join(os.homedir(), '.config',
 const AUTH_FILE = path.join(AUTH_DIR, 'auth.json');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Yoto must answer within this time: without a limit one silent answer would hold up every song after it.
+const ANSWER = Number(process.env.YOTO_ANSWER_MS ?? 60_000);
+const late = (e) => (e.name === 'TimeoutError' ? new Error(`Yoto did not answer in ${Math.round(ANSWER / 1000)} seconds.`) : e);
 
 export async function writeJson(file, data, mode) {
   await mkdir(path.dirname(file), { recursive: true });
@@ -30,7 +33,7 @@ export async function writeJson(file, data, mode) {
 }
 
 async function exchange(params) {
-  const r = await fetch(`${LOGIN}/oauth/token`, { method: 'POST', body: new URLSearchParams(params) });
+  const r = await fetch(`${LOGIN}/oauth/token`, { method: 'POST', body: new URLSearchParams(params), signal: AbortSignal.timeout(ANSWER) }).catch((e) => { throw late(e); });
   if (!r.ok) throw new Error(`Yoto login failed (${r.status}): ${(await r.text()).slice(0, 300)}`);
   return r.json();
 }
@@ -97,12 +100,21 @@ export async function token() {
 }
 
 async function call(route, opts = {}) {
-  return fetch(`${API}${route}`, { ...opts, headers: {
+  return fetch(`${API}${route}`, { signal: AbortSignal.timeout(ANSWER), ...opts, headers: {
     Authorization: `Bearer ${await token()}`, Accept: 'application/json', ...opts.headers } });
 }
-async function json(route, opts) {
+// Reading is safe to repeat, so one hiccup on the line is tried once more. Writing is not repeated here.
+async function json(route, opts, again = !opts?.method) {
+  try { return await once(route, opts); }
+  catch (e) {
+    if (!again || !(e.name === 'TimeoutError' || e instanceof TypeError || e.status >= 500 || e.status === 429)) throw late(e);
+    await sleep(1000);
+    return json(route, opts, false);
+  }
+}
+async function once(route, opts) {
   const r = await call(route, opts);
-  if (!r.ok) throw new Error(`Yoto ${opts?.method || 'GET'} ${route} failed (${r.status}): ${(await r.text()).slice(0, 400)}`);
+  if (!r.ok) throw Object.assign(new Error(`Yoto ${opts?.method || 'GET'} ${route} failed (${r.status}): ${(await r.text()).slice(0, 400)}`), { status: r.status });
   return r.json();
 }
 
@@ -116,7 +128,7 @@ export async function trackSound(id, url) {
   const at = raw.content.chapters.flatMap((c, i) => c.tracks.map((t, j) => [t, i, j])).find(([t]) => t.trackUrl === url);
   if (!at) throw new Error('That song is no longer on the playlist.');
   const [track, i, j] = at;
-  const r = await fetch(open.card.content.chapters[i].tracks[j].trackUrl);
+  const r = await fetch(open.card.content.chapters[i].tracks[j].trackUrl, { signal: AbortSignal.timeout(300_000) });
   if (!r.ok) throw new Error(`Could not fetch the song from Yoto (${r.status}).`);
   const title = raw.content.chapters[i].tracks.length === 1 ? raw.content.chapters[i].title : track.title;
   return { title, ext: { mp3: 'mp3', aac: 'aac', m4a: 'm4a' }[track.format] ?? 'ogg', data: Buffer.from(await r.arrayBuffer()) };

@@ -81,11 +81,13 @@ let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? Strin
     var renaming: Playlist?
     var deleting: Playlist?
     @ObservationIgnored private var engine: Process?
+    @ObservationIgnored private var stops: [Date] = [] // when the engine stopped by itself
     @ObservationIgnored private var input: FileHandle?
     @ObservationIgnored private var buffer = Data()
     @ObservationIgnored private var waiting: [String] = []
 
     func start() {
+        signal(SIGPIPE, SIG_IGN) // writing to an engine that just stopped must not close the window
         guard engine == nil, let info = Bundle.main.infoDictionary else { return }
         let inside = Bundle.main.bundleURL.appending(path: "Contents")
         let helpers = inside.appending(path: "Helpers").path(percentEncoded: false)
@@ -110,9 +112,13 @@ let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? Strin
             Task { @MainActor in self.receive(d) }
         }
         p.terminationHandler = { _ in Task { @MainActor in
-            self.engine = nil; self.input = nil; self.ready = false; self.stopped = true
+            self.engine = nil; self.input = nil; self.ready = false; self.buffer = Data(); self.asks = []
+            self.drops.removeAll { $0.file.hasPrefix("http") && ($0.state == "waiting" || $0.state == "working") } // the next start carries on with these
             self.failDrops("The engine stopped before this was finished.")
-            self.note("The engine stopped. Press Start again.", bad: true)
+            self.stops = self.stops.filter { $0.timeIntervalSinceNow > -300 } + [Date()]
+            if self.stops.count > 3 { self.stopped = true; return self.note("The engine keeps stopping. Press Start again.", bad: true) }
+            self.note("The engine stopped. Starting it again.", bad: true)
+            try? await Task.sleep(for: .seconds(2)); self.start()
         } }
         do {
             try p.run()

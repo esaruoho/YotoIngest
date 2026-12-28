@@ -7,7 +7,10 @@ import { mkdir, readdir, rename, stat, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-const run = promisify(execFile);
+// A conversion that never ends must not hold up the other songs. An hour of sound takes about a minute.
+export const LIMIT = { timeout: Number(process.env.YOTO_SOUND_MS ?? 900_000), killSignal: 'SIGKILL' };
+const start = promisify(execFile);
+export const run = (cmd, args, opts) => start(cmd, args, { ...LIMIT, ...opts }).catch((e) => { throw e.killed && e.signal === 'SIGKILL' ? new Error('This song took too long to read, so it was left out.') : e; });
 export const AUDIO = new Set(['.mp3', '.m4a', '.aac', '.wav', '.flac', '.aif', '.aiff', '.ogg', '.opus']);
 export const FINAL_CEILING = -1.0;  // dBTP the encoded file must stay under
 

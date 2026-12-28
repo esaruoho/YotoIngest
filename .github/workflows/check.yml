@@ -1,0 +1,47 @@
+# Every change: all tests, and the app for others built and started on a Mac that has never seen it. Weekly too, as Macs and tools change.
+name: Check
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule: [{ cron: '17 5 * * 1' }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  tests:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: brew install --quiet ffmpeg
+      - run: npm ci
+      - run: node --test --test-concurrency=2 test/*.test.mjs
+  app:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with: { path: ship/tools, key: "tools-${{ hashFiles('ship/tools.sh', 'ship/ytdlp.sh') }}" }
+      - name: Tools for building and testing
+        run: |
+          brew install --quiet ffmpeg
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install --quiet pillow
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+          npm ci
+      - name: Build
+        run: |
+          printf 'YOTO_CLIENT_ID=test\nYOTO_SCOPES=test\n' > .env
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          bash ship/build.sh
+      - name: The engine inside the app
+        run: |
+          C="$PWD/ship/dist/YotoIngest.app/Contents"
+          ENGINE="$C/Resources/engine" NODE="$C/Helpers/node" node --test test/ship.test.mjs
+          "$C/Resources/yt-dlp/yt-dlp_macos" --version
+      - name: Open it, stop its engine, and see it start again
+        run: bash ship/opens.sh ship/dist/YotoIngest.app

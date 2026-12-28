@@ -1,4 +1,4 @@
-# WATCH: ship/build.sh ship/tools.sh ship/ytdlp.sh ship/private.py youtube.mjs ship/README.txt app/Yoto.swift bridge.mjs watch.mjs cards.mjs
+# WATCH: ship/build.sh ship/tools.sh ship/ytdlp.sh ship/private.py ship/opens.sh .github/workflows/check.yml youtube.mjs ship/README.txt app/Yoto.swift bridge.mjs watch.mjs cards.mjs
 Feature: The app for other people
   One app that runs on a Mac that has nothing of ours: no project folder, Node, Homebrew or settings. Name: YotoIngest (called Mixcard until 0.2.0).
 

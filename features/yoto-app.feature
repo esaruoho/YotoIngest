@@ -202,3 +202,20 @@ Feature: Yoto Mac app
     And private, live and over 60 minute videos are skipped, and the window says how many
     When the songs do not all fit on one card, or the link is to one song inside a playlist
     Then the app asks: add what fits, make new playlists, or just this song
+
+  @fixture-verified
+  Scenario: Nothing waits for ever
+    # cite: api.mjs json, late ; audio.mjs LIMIT, run ; test/stuck.test.mjs. Both tests fail on the code before 2026-12-28.
+    Given Yoto does not answer, or a song never finishes converting
+    Then a lost answer is asked for once more, a silent one is given up after a minute, a song after 15 minutes, and the next song goes on
+
+  @fixture-verified
+  Scenario: The engine starts again by itself
+    # cite: app/Yoto.swift Model.start terminationHandler ; ship/opens.sh. The window was not looked at. Carrying on with links: not tried after a crash.
+    When the engine stops
+    Then it starts again after two seconds and carries on with unfinished links; after a fourth stop within five minutes it asks
+
+  @built
+  Scenario: A crash while saving leaves the old file whole
+    # cite: bridge.mjs store
+    Then unfinished links, sources and Undo are written beside the old file first

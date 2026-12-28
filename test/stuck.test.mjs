@@ -15,7 +15,7 @@ const ended = (m) => m.type === 'file' && ['failed', 'there', 'already'].include
 async function app(body, f) {
   const y = await fakeYoto(), seen = [];
   const p = spawn(process.execPath, [path.resolve(import.meta.dirname, '../yoto.mjs'), 'app'], { env: { ...process.env, ...y.env,
-    ...(f && { YOTO_NO_LIVE: '', YOTO_MQTT: f.url }), YOTO_MOVE_WAIT: '300', YOTO_SYNC_RETRY: '1000', YOTO_LOOK_MS: '1500' } });
+    ...(f && { YOTO_NO_LIVE: '', YOTO_MQTT: f.url }), YOTO_MOVE_WAIT: '300', YOTO_SYNC_RETRY: '1000', YOTO_LOOK_MS: '1500', YOTO_ANSWER_MS: '1200' } });
   createInterface({ input: p.stdout }).on('line', (l) => seen.push(JSON.parse(l)));
   const until = async (what, ok) => { for (const end = Date.now() + 25_000; ; await sleep(30)) { const m = seen.find(ok); if (m) return m; if (Date.now() > end) assert.fail(`${what}\n${JSON.stringify(seen.slice(-10), null, 1)}`); } };
   const say = (o) => { seen.length = 0; p.stdin.write(`${JSON.stringify(o)}\n`); };
@@ -63,4 +63,25 @@ test('a player that is switched off stops showing a song', { concurrency: true }
     f.status = 'stopped'; seen.length = 0; // now silent
     await until('nothing playing', (m) => m.type === 'playing' && !m.card); await until('off', (m) => m.type === 'players' && !m.players[0].online);
   }, f);
+});
+
+test('Yoto that never answers does not hold up the next song', { concurrency: true }, () => app(async ({ y, seen, until, song, say, names }) => {
+  let n = 0; y.silent = (r) => r.method === 'GET' && r.url === '/content/other' && ++n === 1; // one lost answer: nobody notices
+  say({ do: 'add', id: 'other', files: [song('Once.wav', 600)] });
+  assert.equal((await until('after one lost answer', ended)).state, 'there'); assert.ok(n >= 2); assert.ok(!seen.some((m) => m.type === 'error'));
+  y.silent = (r) => r.url === '/content/other'; const lost = song('Lost.wav', 700);
+  say({ do: 'add', id: 'other', files: [lost] });
+  const m = await until('gives up', ended); assert.equal(m.state, 'failed'); assert.match(m.text, /did not answer/);
+  say({ do: 'add', id: 'abcde', files: [song('Next.wav', 800)] });
+  assert.equal((await until('the next song', ended)).state, 'there'); assert.deepEqual(names(), ['01 First', '02 Next']);
+}));
+
+test('a song that never finishes converting is given up', { concurrency: true }, async () => {
+  const y = await fakeYoto(), slow = path.join(y.root, 'ffprobe'), t = Date.now();
+  try {
+    await writeFile(slow, '#!/bin/bash\nexec sleep 30\n', { mode: 0o755 });
+    const code = `import { probe } from ${JSON.stringify(path.resolve(import.meta.dirname, '../audio.mjs'))}; await probe('x').catch((e) => console.log(e.message));`;
+    const said = await new Promise((r) => { let o = ''; const p = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, PATH: `${y.root}:${process.env.PATH}`, YOTO_SOUND_MS: '500' } }); p.stdout.on('data', (d) => { o += d; }); p.on('close', () => r(o)); });
+    assert.match(said, /took too long/); assert.ok(Date.now() - t < 10_000);
+  } finally { y.server.close(); await rm(y.root, { recursive: true, force: true }); }
 });

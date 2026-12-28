@@ -24,6 +24,7 @@ export async function fakeYoto() {
   const server = createServer(async (req, res) => {
     let b = Buffer.alloc(0); for await (const c of req) b = Buffer.concat([b, c]);
     const send = (o, code = 200) => { res.writeHead(code); res.end(JSON.stringify(o)); };
+    if (y.silent?.(req)) return; // never answers
     const sha = req.url.match(/uploadUrl\?sha256=(\w+)/)?.[1];
     if (sha) return send({ upload: { uploadId: sha, uploadUrl: `${y.base}/put` } });
     if (req.url === '/put') return send({});
