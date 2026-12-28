@@ -48,5 +48,5 @@ test('a song added or deleted while watching reaches the playlist by itself', as
     await new Promise((r) => setTimeout(r, 500));
     assert.match(out, /\+ second/); assert.match(out, /- second/); assert.ok(!out.includes('Shared target'));
     console.log(out);
-  } finally { p.kill(); server.close(); await rm(root, { recursive: true, force: true }); }
+  } finally { p.kill(); server.close(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });

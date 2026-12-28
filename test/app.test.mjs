@@ -35,7 +35,7 @@ test('a card teaches its own numbers as it plays', async () => {
     for (const e of [{ trackKey: '01' }, { trackKey: 'T38' }, { trackKey: 'T38', trackLength: 231 }, { trackKey: 'T38', trackLength: 231 }]) r.push(await learn({ cardId: 'c', chapterKey: e.trackKey, ...e }));
     console.log(JSON.stringify([r, (await cardOrder('c', 0)).trackKey]));`], { env: { ...process.env, ...y.env } });
   assert.deepEqual(JSON.parse(out), [[false, true, true, false], 'T38']);
-  await rm(y.root, { recursive: true, force: true });
+  await rm(y.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 test('finding songs with unguessable codes, on a player that behaves like a Mini 4', async () => {
@@ -55,7 +55,7 @@ test('finding songs with unguessable codes, on a player that behaves like a Mini
     let stop = 0; const { stored } = await import(${JSON.stringify(path.resolve(import.meta.dirname, '../cards.mjs'))});
     console.log(JSON.stringify([done, starts, (await stored('c')).songs.map((s) => s.track), await findSong('c', 4, { start, next, go: () => false })]));`], { env: { ...process.env, ...y.env } });
   assert.deepEqual(JSON.parse(out), [true, 5, codes, true]);
-  await rm(y.root, { recursive: true, force: true });
+  await rm(y.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 test('app engine: dropped files, both kinds of playlist, volume, single watcher', async () => {
@@ -214,5 +214,5 @@ f="$(dirname "$2")/A song [$id].mp3"; [ "$id" = aaaaaaaaaaa ] && cat "${wav}" > 
     for (let i = 0; i < 150 && !later.some((m) => m.type === 'file' && m.state === 'there'); i++) await new Promise((r) => setTimeout(r, 100));
     b.kill();
     assert.ok(later.some((m) => m.type === 'resume' && m.links[0] === slow)); assert.equal(y.cards.other.content.chapters.length, count + 1);
-  } finally { p.kill(); y.server.close(); await rm(y.root, { recursive: true, force: true }); }
+  } finally { p.kill(); y.server.close(); await rm(y.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });

@@ -12,8 +12,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: brew install --quiet ffmpeg
       - run: npm ci
@@ -22,10 +22,10 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with: { path: ship/tools, key: "tools-${{ hashFiles('ship/tools.sh', 'ship/ytdlp.sh') }}" }
       - name: Tools for building and testing
         run: |

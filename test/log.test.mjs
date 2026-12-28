@@ -19,5 +19,5 @@ test('output, errors, stops are logged; login values are not', async () => {
     const log = await readFile(path.join(root, 'logs', 'yoto.log'), 'utf8');
     for (const s of ['START yoto test', 'INFO  hei', 'INFO  Привет', 'ERROR Error: boom', 'exit code 1', 'SIGINT']) assert.ok(log.includes(s), s);
     assert.ok(!log.includes('SECRET'));
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });

@@ -33,7 +33,7 @@ before(async () => {
   await w('art/icons/sun.png', 'ICON'); await w('art/cover.png', 'COVER');
   art = await import('../art.mjs');
 });
-after(async () => { server.close(); await rm(root, { recursive: true, force: true }); });
+after(async () => { server.close(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 const icons = () => card.content.chapters.map((c) => [c.display.icon16x16, c.tracks[0].display.icon16x16]);
 
 test('without the icon permission: cover is set, song pictures stay', async () => {

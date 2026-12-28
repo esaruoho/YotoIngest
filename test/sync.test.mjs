@@ -45,7 +45,7 @@ before(async () => {
   sync = await import('../sync.mjs'); audio = await import('../audio.mjs');
   tone('01-a.wav', 4, 0); tone('02-b.wav', 7, 12);
 });
-after(async () => { server.close(); await rm(root, { recursive: true, force: true }); });
+after(async () => { server.close(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 test('levelling: a song that fits gets one fixed gain, others are evened just enough for Yoto to leave them alone', async () => {
   const { level, plainForYoto } = await import('../level.mjs');

@@ -41,7 +41,7 @@ test('a new user: asks to connect, survives no internet, makes a playlist and ad
     const url = y.cards[id].content.chapters[0].tracks[0].trackUrl; a.seen.length = 0; a.tell({ do: 'rename', id, url, title: 'Sleep well' });
     await a.until('renamed', (m) => m.type === 'playlist' && m.songs[0].title === 'Sleep well');
     assert.ok(!a.seen.some((m) => m.type === 'error' || /Terminal|Yoto\.command|\.\/yoto/.test(m.text ?? '')));
-  } finally { a.p.kill(); y.server.close(); await rm(y.root, { recursive: true, force: true }); }
+  } finally { a.p.kill(); y.server.close(); await rm(y.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });
 
 test('known card codes: used when the lengths agree, forgotten when the player does not know them', async () => {
@@ -61,7 +61,7 @@ test('known card codes: used when the lengths agree, forgotten when the player d
         for (let i = 0; i < 100 && (await kept()).seeded; i++) await new Promise((r) => setTimeout(r, 50));
         assert.ok(!(await kept()).seeded); assert.ok((await kept()).songs.every((s) => !/^X/.test(s.track ?? '')));
       }
-    } finally { a.p.kill(); f.close(); y.server.close(); await rm(y.root, { recursive: true, force: true }); }
+    } finally { a.p.kill(); f.close(); y.server.close(); await rm(y.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
   }
 });
 
@@ -101,5 +101,5 @@ f="$(dirname "$2")/New song [\${u##*=}].mp3"; ffmpeg -v error -f lavfi -i "sine=
         assert.equal(await readFile(path.join(a.root, 'yt-dlp', 'version'), 'utf8'), '2026.12.12');
       } else await assert.rejects(readFile(args));
     } finally { a.p.kill(); site.closeAllConnections(); site.close(); }
-  } } finally { y.server.close(); await rm(y.root, { recursive: true, force: true }); }
+  } } finally { y.server.close(); await rm(y.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });

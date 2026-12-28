@@ -83,5 +83,5 @@ test('a song that never finishes converting is given up', { concurrency: true },
     const code = `import { probe } from ${JSON.stringify(path.resolve(import.meta.dirname, '../audio.mjs'))}; await probe('x').catch((e) => console.log(e.message));`;
     const said = await new Promise((r) => { let o = ''; const p = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, PATH: `${y.root}:${process.env.PATH}`, YOTO_SOUND_MS: '500' } }); p.stdout.on('data', (d) => { o += d; }); p.on('close', () => r(o)); });
     assert.match(said, /took too long/); assert.ok(Date.now() - t < 10_000);
-  } finally { y.server.close(); await rm(y.root, { recursive: true, force: true }); }
+  } finally { y.server.close(); await rm(y.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });

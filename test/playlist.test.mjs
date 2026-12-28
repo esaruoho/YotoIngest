@@ -69,5 +69,5 @@ ffmpeg -v error -f lavfi -i "sine=frequency=$((300 + 10#\${i:1:2} * 20)):duratio
     assert.deepEqual([y.cards[made].title, titles(made)], ['Two', ['Song 40', 'Song 41']]);
     seen.length = 0; tell({ do: 'links', id: 'abcde', links: [link('PLnone')] });
     assert.match((await until('no list', (m) => m.type === 'file' && m.state === 'failed')).text, /does not exist/);
-  } finally { p.kill(); y.server.close(); await rm(y.root, { recursive: true, force: true }); }
+  } finally { p.kill(); y.server.close(); await rm(y.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });
