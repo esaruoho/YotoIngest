@@ -1,6 +1,7 @@
 {
   "name": "yotoingest",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": { "test": "node --test test/" },
   "dependencies": { "mqtt": "^5.18.1" }

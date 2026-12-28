@@ -23,7 +23,7 @@ find "$E/node_modules" \( -name '*.map' -o -name '*.ts' -o -name '*.md' ! -iname
 node -e 'const c = require("fs").existsSync("cards.json") ? JSON.parse(require("fs").readFileSync("cards.json")) : {}, o = {};
 for (const [id, k] of Object.entries(c)) if (k.odd && k.songs?.every((s) => s.track)) o[id] = k.songs.map((s) => [s.seconds, s.chapter, s.track]);
 require("fs").writeFileSync(process.argv[1], JSON.stringify(o)); console.log(`${Object.keys(o).length} cards with their own codes`)' "$E/codes.json"
-command cp "$T"/licenses/* "$A/Resources/Licenses/"
+command cp "$T"/licenses/* "$A/Resources/Licenses/"; command cp LICENSE "$A/Resources/Licenses/YotoIngest.txt"
 find "$E/node_modules" -maxdepth 3 -iname 'license*' -type f | sort | while read -r l; do printf '\n===== %s\n' "${l#"$E"/node_modules/}"; cat "$l"; done > "$A/Resources/Licenses/javascript-packages.txt"
 cat > "$A/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>

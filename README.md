@@ -72,3 +72,9 @@ Every change is also built and opened on a clean Mac by GitHub.
 
 Only use music you have the right to use. The app cannot read or copy the sound of bought cards.
 Independent project, not made or endorsed by Yoto.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE): use it, change it and share it, as long as the notice stays with it.
+That does not cover pictures of other people's characters in `art/`, such as Ponyo, Totoro and Pokémon, or the names and marks of Yoto.
+The built app also carries Node, ffmpeg, LAME and yt-dlp, each under its own licence, listed inside it in `Contents/Resources/Licenses`.
