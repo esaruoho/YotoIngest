@@ -23,4 +23,5 @@
 - Asked: "Fix it to have YouTube. Come on." This replaces the earlier decision to leave it out.
 - yt-dlp is inside, uses the app's own Node and ffmpeg, and is renewed by the app when YouTube changes.
 - The check for personal details is now ship/private.py: seconds instead of minutes, and it also finds names with ä in either spelling.
+- Made public with an MIT licence and released as v0.3.0 the same day, on Esa's word, knowing that Yoto's sign-in page shows the developer's email.
 - Direct push to main, no PR. Files: youtube.mjs, bridge.mjs, sync.mjs, app/Yoto.swift, ship/, test/ship.test.mjs. Output: ship/dist/YotoIngest-0.3.0.dmg.

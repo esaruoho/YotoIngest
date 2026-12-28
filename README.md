@@ -21,7 +21,12 @@ Drag songs in, or paste a YouTube link. The app levels them, sends them to your 
 
 ## Getting it
 
-There is no ready download yet. To build the app with everything inside it:
+**[Download YotoIngest](https://github.com/esaruoho/YotoIngest/releases/latest)** and drag it to Applications. Nothing else needs installing.
+
+The first time, macOS blocks it, because it is not signed with a paid Apple certificate. Go to System Settings >
+Privacy & Security, scroll down and press **Open Anyway**. Then press Connect and sign in to Yoto, which may warn that the app is not verified.
+
+### Building it yourself
 
 1. Install Xcode, [Homebrew](https://brew.sh), Node 20.12 or newer, and Pillow for Python (`pip3 install pillow`).
 2. Make an app at [dashboard.yoto.dev](https://dashboard.yoto.dev/): a public client with the callback address `http://127.0.0.1:8787/callback`.
@@ -33,8 +38,7 @@ There is no ready download yet. To build the app with everything inside it:
    ```
 4. Run `bash ship/build.sh`. The first time takes several minutes, as it builds ffmpeg. The app is then in `ship/dist`.
 
-An app you build yourself opens normally. One copied from another Mac is blocked until you allow it in
-System Settings > Privacy & Security, because it is not signed with a paid Apple certificate.
+An app you build yourself opens without that block.
 
 ## When something goes wrong
 
