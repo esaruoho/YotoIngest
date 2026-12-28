@@ -652,7 +652,6 @@ const COMMANDS = {
     for (const file of files) send('file', { file, state: 'failed', text: `${OTHER} Then drop it again.` });
   },
   links: ({ id, links }) => {
-    if (SHIPPED) { for (const link of links) send('file', { file: link, state: 'failed', text: 'This app takes song files, not links.' }); return; }
     if (started) {
       const lists = links.filter(listId), songs = links.filter((l) => !listId(l));
       for (const l of songs) pending[l] = id;

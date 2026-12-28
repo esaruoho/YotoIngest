@@ -25,4 +25,5 @@ command cp "$W/ffmpeg/ffmpeg" "$W/ffmpeg/ffprobe" "$W/node/bin/node" "$OUT/"; st
 command cp "$W/ffmpeg/COPYING.LGPLv2.1" "$OUT/licenses/ffmpeg-LGPL-2.1.txt"; command cp "$W/lame/COPYING" "$OUT/licenses/lame-LGPL.txt"; command cp "$W/node/LICENSE" "$OUT/licenses/node.txt"
 "$OUT/ffmpeg" -hide_banner -buildconf > "$OUT/licenses/ffmpeg-build.txt" 2>&1
 printf 'Source code:\nhttps://ffmpeg.org/releases/ffmpeg-%s.tar.xz\nhttps://downloads.sourceforge.net/project/lame/lame/%s/lame-%s.tar.gz\nBuilt unchanged, with the options in ffmpeg-build.txt.\n' $FF $LAME $LAME > "$OUT/licenses/sources.txt"
+bash "$HERE/ytdlp.sh"
 for f in ffmpeg ffprobe node; do echo "$f"; otool -L "$OUT/$f" | tail -n +2 | awk '{print "  "$1}'; done; "$OUT/node" --version; du -sh "$OUT"

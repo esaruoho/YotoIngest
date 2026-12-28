@@ -5,7 +5,7 @@ Needs: a Mac with Apple silicon, macOS 15 or newer, a Yoto account and a Yoto pl
 
 1. Drag @NAME@ to the Applications folder and open it.
 2. Press Connect. A Yoto page opens in your browser: sign in and press Accept.
-3. Choose a playlist, or make one, and drag songs in.
+3. Choose a playlist, or make one. Drag songs in, or paste a YouTube link: one song or a whole playlist.
 4. New playlist? Link it to a blank Make Your Own card in the Yoto app on your phone.
 
 @NAME@ is made by an independent developer. It is not made, checked or supported by Yoto.

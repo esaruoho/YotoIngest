@@ -18,3 +18,9 @@
 ## Result
 - direct work in the folder, no git repository, no PR. Files: ship/, test/ship.test.mjs, app/icon.py, app/Yoto.swift, bridge.mjs,
   watch.mjs, cards.mjs, sync.mjs, api.mjs. Output: ship/dist/Mixcard-0.1.0.dmg. Not published anywhere.
+
+## 2026-12-28: YouTube included (0.3.0)
+- Asked: "Fix it to have YouTube. Come on." This replaces the earlier decision to leave it out.
+- yt-dlp is inside, uses the app's own Node and ffmpeg, and is renewed by the app when YouTube changes.
+- The check for personal details is now ship/private.py: seconds instead of minutes, and it also finds names with ä in either spelling.
+- Direct push to main, no PR. Files: youtube.mjs, bridge.mjs, sync.mjs, app/Yoto.swift, ship/, test/ship.test.mjs. Output: ship/dist/YotoIngest-0.3.0.dmg.

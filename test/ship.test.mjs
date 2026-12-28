@@ -1,8 +1,10 @@
 // REPORT-CARD >> features/shippable-app.feature
 // The app for other people: a new user with nothing on the Mac yet. ENGINE=<folder> tests the copy inside a built app.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmod, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
@@ -36,8 +38,6 @@ test('a new user: asks to connect, survives no internet, makes a playlist and ad
     a.seen.length = 0; a.tell({ do: 'add', id, files: [song] });
     assert.equal((await a.until('song', (m) => m.type === 'file' && m.file === song && m.state !== 'working')).state, 'there');
     assert.deepEqual(y.cards[id].content.chapters.map((c) => c.title), ['Lullaby']);
-    a.tell({ do: 'links', id, links: ['https://youtu.be/aaaaaaaaaaa'] });
-    assert.match((await a.until('link', (m) => m.type === 'file' && m.state === 'failed')).text, /song files, not links/);
     const url = y.cards[id].content.chapters[0].tracks[0].trackUrl; a.seen.length = 0; a.tell({ do: 'rename', id, url, title: 'Sleep well' });
     await a.until('renamed', (m) => m.type === 'playlist' && m.songs[0].title === 'Sleep well');
     assert.ok(!a.seen.some((m) => m.type === 'error' || /Terminal|Yoto\.command|\.\/yoto/.test(m.text ?? '')));
@@ -63,4 +63,43 @@ test('known card codes: used when the lengths agree, forgotten when the player d
       }
     } finally { a.p.kill(); f.close(); y.server.close(); await rm(y.root, { recursive: true, force: true }); }
   }
+});
+
+test('a YouTube link: works with its own yt-dlp, and fetches a newer one when YouTube has changed', async () => {
+  const y = await fakeYoto(), args = path.join(y.root, 'args'), dir = path.join(y.root, 'inside'), pack = path.join(y.root, 'pack');
+  const works = (v) => `#!/bin/bash
+if [ "$1" = --version ]; then echo ${v}; exit; fi
+echo "$*" >> "${args}"; for u; do :; done; while [ "$1" != -o ]; do shift; done
+f="$(dirname "$2")/New song [\${u##*=}].mp3"; ffmpeg -v error -f lavfi -i "sine=frequency=$((300 + $(printf %s "$u" | cksum | cut -d" " -f1) % 900)):duration=4" "$f"; echo "$f"
+`;
+  await mkdir(dir); await mkdir(pack);
+  await writeFile(path.join(dir, 'version'), '2026.9.30\n');
+  await writeFile(path.join(dir, 'yt-dlp_macos'), `#!/bin/bash\necho "ERROR: YouTube has changed" >&2; exit 1\n`); await chmod(path.join(dir, 'yt-dlp_macos'), 0o755);
+  await writeFile(path.join(pack, 'yt-dlp_macos'), works('2026.12.12')); await chmod(path.join(pack, 'yt-dlp_macos'), 0o755);
+  execFileSync('/usr/bin/ditto', ['-ck', pack, path.join(y.root, 'y.zip')]);
+  const zip = await readFile(path.join(y.root, 'y.zip')), right = createHash('sha256').update(zip).digest('hex');
+  try { for (const good of [false, true]) {
+    let asked = 0;
+    const site = createServer((q, r) => {
+      if (q.url === '/latest') { asked++; r.writeHead(302, { location: 'http://x/releases/tag/2026.12.12' }); return r.end(); }
+      r.end(q.url.endsWith('SHA2-256SUMS') ? `${good ? right : '0'.repeat(64)}  yt-dlp_macos.zip\n` : zip);
+    });
+    await new Promise((r) => site.listen(0, '127.0.0.1', r));
+    const a = await open(y, { YOTO_YTDLP: path.join(dir, 'yt-dlp_macos'), YOTO_YTDLP_SITE: `http://127.0.0.1:${site.address().port}` });
+    await cp(path.join(y.root, 'auth'), path.join(a.root, 'login'), { recursive: true });
+    try {
+      a.tell({ do: 'start' }); await a.until('ready', (m) => m.type === 'ready');
+      const links = ['https://youtu.be/aaaaaaaaaaa', 'https://youtu.be/bbbbbbbbbbb'].slice(0, good ? 2 : 1);
+      a.tell({ do: 'links', id: 'other', links });
+      for (const l of links) {
+        const m = await a.until('link', (m) => m.type === 'file' && m.file === l && m.state !== 'working');
+        if (good) assert.equal(m.state, 'there', m.text); else assert.match(m.text, /YouTube has changed/); // a wrong checksum is never run
+      }
+      assert.equal(asked, 1);
+      if (good) {
+        assert.match(await readFile(args, 'utf8'), /--ignore-config --no-js-runtimes --js-runtimes node:\//);
+        assert.equal(await readFile(path.join(a.root, 'yt-dlp', 'version'), 'utf8'), '2026.12.12');
+      } else await assert.rejects(readFile(args));
+    } finally { a.p.kill(); site.closeAllConnections(); site.close(); }
+  } } finally { y.server.close(); await rm(y.root, { recursive: true, force: true }); }
 });

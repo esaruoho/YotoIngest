@@ -56,7 +56,7 @@ struct Ask: Identifiable { // a YouTube playlist that needs an answer first
 }
 struct Line: Identifiable { let id = UUID(); let at = Date(); let text: String; let bad: Bool }
 
-// The app for others (ship/build.sh) carries everything inside and has no songs folder and no YouTube. The one built here uses the project folder.
+// The app for others (ship/build.sh) carries everything inside and has no songs folder. The one built here uses the project folder.
 let shipped = Bundle.main.object(forInfoDictionaryKey: "Shipped") as? Bool ?? false
 let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Yoto"
 
@@ -420,7 +420,7 @@ struct PlaylistView: View {
                 ForEach(drops) { DropRow(drop: $0).id($0.id) }
             }.scrollContentBackground(.hidden)
             .overlay { if list?.songs?.isEmpty == true && drops.isEmpty {
-                ContentUnavailableView("No songs yet", systemImage: "music.note", description: Text(shipped ? "Drag songs here." : "Paste a YouTube link below, or drag songs here."))
+                ContentUnavailableView("No songs yet", systemImage: "music.note", description: Text("Paste a YouTube link below, or drag songs here."))
             } }
             .alert("Rename song", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { row in
                 TextField("Name", text: $newName)
@@ -429,11 +429,11 @@ struct PlaylistView: View {
             }
             .onChange(of: drops.count) { old, new in if new > old, let d = drops.last { withAnimation { scroller.scrollTo(d.id, anchor: .bottom) } } }
             }
-            if !shipped { HStack {
+            HStack {
                 TextField("Paste a YouTube link: one song or a whole playlist", text: $link).textFieldStyle(.roundedBorder).focused($typing).onSubmit(send)
                 Button("Add", action: send).disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }.controlSize(.large).padding(.horizontal, 28).padding(.top, 10) }
-            Label("\(shipped ? "Drag" : "Or drag") songs into this window: MP3, FLAC, M4A, WAV and more", systemImage: "square.and.arrow.down")
+            }.controlSize(.large).padding(.horizontal, 28).padding(.top, 10)
+            Label("Or drag songs into this window: MP3, FLAC, M4A, WAV and more", systemImage: "square.and.arrow.down")
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(12)
         }
         .overlay { if over {

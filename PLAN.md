@@ -110,7 +110,7 @@ the device scopes are below `user:content:manage`. No approval from Yoto is need
   developer's email. Verification comes after real use. API terms forbid reverse engineering the API and give no right to
   Yoto's content or marks. Ask developers@yotoplay.com about the shared codes before publishing.
 - Work for a public version: Node, ffmpeg and yt-dlp are taken from this Mac; signing and notarising; own name and icon; the
-  YouTube import should be left out (copyright, YouTube's terms); first-run help.
+  YouTube import is included since 0.3.0 (Esa's decision, 2026-12-28); first-run help.
 
 ## What Yoto.app needs from this Mac (checked 2026-12-26)
 Not standalone yet: the app is the window; the work is done by the project folder next to it.
@@ -120,11 +120,11 @@ Not standalone yet: the app is the window; the work is done by the project folde
 - The Yoto login in `~/.config/yotoingest/`, the songs folder in iCloud, internet, macOS 15, an Apple Silicon Mac.
 - Only for building: Xcode's Swift, Python with Pillow.
 To make it standalone: put Node, the engine, ffmpeg and ffprobe inside the app; keep settings in Application Support; let the user
-choose the songs folder; sign with a Developer ID and notarize. YouTube stays a separate, own installation of yt-dlp.
+choose the songs folder; sign with a Developer ID and notarize. All but the folder and the certificate is done in the app for others, below.
 
-## The app for others: state (2026-12-26)
-Build: `ship/build.sh` -> `ship/dist/YotoIngest-0.2.0.dmg` (61 MB). `ship/tools.sh` builds ffmpeg (LGPL) and fetches Node first; once.
-Different from Yoto.app: no songs folder, no YouTube, own data in Application Support, known card codes inside, own name.
+## The app for others: state (2026-12-28)
+Build: `ship/build.sh` -> `ship/dist/YotoIngest-0.3.0.dmg` (85 MB). `ship/tools.sh` builds ffmpeg (LGPL) and fetches Node first; once.
+Different from Yoto.app: no songs folder, its own yt-dlp for YouTube, own data in Application Support, known card codes inside, own name.
 Before sharing:
 1. Apple Developer Program, about 99 USD a year: create a "Developer ID Application" certificate, then
    `xcrun notarytool store-credentials yotoingest`, then `NOTARY=yotoingest ship/build.sh`.

@@ -13,7 +13,7 @@ const toLogFile = (text) => record('DETAIL', text);
 export const ROOT = process.env.YOTO_ROOT || import.meta.dirname;
 const STATE = path.join(ROOT, 'state.json');
 const readJson = async (f, d) => (existsSync(f) ? JSON.parse(await readFile(f, 'utf8')) : d);
-export const SHIPPED = Boolean(process.env.YOTO_SHIPPED); // the app for others: no songs folder, no YouTube, no Terminal
+export const SHIPPED = Boolean(process.env.YOTO_SHIPPED); // the app for others: no songs folder, no Terminal
 export const loadConfig = () => readJson(path.join(ROOT, 'config.json'), { targetLufs: -16 });
 export const loadState = () => readJson(STATE, { cardId: null, measured: {}, uploads: {}, songs: {} });
 export const saveState = (s) => api.writeJson(STATE, s);
